@@ -77,7 +77,7 @@ export function PagosManager({ concepto }: PagosManagerProps) {
   const pdfTitle = isRetiro ? "Estado de Pagos del Retiro" : "Estado de Pagos de la Boleta";
 
   const { canSeePagos, canSeePagosBoleta, canRegisterPagos, canAccessPagosRetiro } = useAuth();
-  // Boleta: admin/tesorero/secretaria registran; el costo sigue siendo admin/tesorero.
+  // Boleta: admin/tesorero/secretaria/catequista registran; el costo sigue siendo admin/tesorero.
   const canRegisterHere = isRetiro || canRegisterPagos;
   const qc = useQueryClient();
   const [openCosto, setOpenCosto] = useState(false);
