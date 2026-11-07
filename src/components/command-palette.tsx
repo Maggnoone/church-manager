@@ -43,7 +43,7 @@ interface NavItem {
   label: string;
   to: AppRoute;
   icon: LucideIcon;
-  requires?: "pagos" | "admin";
+  requires?: "pagos" | "admin" | "grupos";
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -55,7 +55,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Calendario", to: "/app/calendario", icon: CalendarDays },
   { label: "Pagos del Retiro", to: "/app/pagos-retiro", icon: Wallet, requires: "pagos" },
   { label: "Reportes", to: "/app/reportes", icon: FileBarChart },
-  { label: "Configuración", to: "/app/configuracion", icon: Settings, requires: "admin" },
+  { label: "Configuración", to: "/app/configuracion", icon: Settings, requires: "grupos" },
 ];
 
 interface CommandPaletteProps {
@@ -65,7 +65,7 @@ interface CommandPaletteProps {
 
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate();
-  const { canAccessPagosRetiro, isAdmin } = useAuth();
+  const { canAccessPagosRetiro, isAdmin, isCatequista } = useAuth();
   const { toggle } = useTheme();
   const confirmandosQuery = useConfirmandosSimple({ enabled: open });
   const padrinosQuery = usePadrinosSimple({ enabled: open });
@@ -73,6 +73,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (item.requires === "pagos") return canAccessPagosRetiro;
     if (item.requires === "admin") return isAdmin;
+    if (item.requires === "grupos") return isAdmin || isCatequista;
     return true;
   });
   const confirmandos = (confirmandosQuery.data ?? []).slice(0, MAX_CONFIRMANDOS);

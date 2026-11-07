@@ -48,14 +48,24 @@ export function exportToPDF(
   subtitle?: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   didParseCell?: (data: any) => void,
-  presentation?: { brandedAttendance?: { summary?: string; context?: string } },
+  presentation?: {
+    brandedAttendance?: { summary?: string; context?: string };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    columnStyles?: Record<number, Record<string, any>>;
+    orientation?: "portrait" | "landscape";
+  },
 ) {
-  const doc = new jsPDF();
+  const landscape = presentation?.orientation === "landscape";
+  const doc = landscape ? new jsPDF({ orientation: "landscape" }) : new jsPDF();
+  // A4 in mm. Content spans from the 14mm left margin to `right`.
+  const pageWidth = landscape ? 297 : 210;
+  const pageHeight = landscape ? 210 : 297;
+  const right = pageWidth - 14;
   const branded = presentation?.brandedAttendance;
   const teal: [number, number, number] = [13, 148, 136];
   if (branded) {
     doc.setFillColor(...teal);
-    doc.rect(0, 0, 210, 4, "F");
+    doc.rect(0, 0, pageWidth, 4, "F");
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     doc.setTextColor(15, 118, 110);
@@ -71,8 +81,8 @@ export function exportToPDF(
   doc.text(title, 14, branded ? 22 : 18);
   if (branded?.context) {
     const titleWidth = doc.getTextWidth(title);
-    const contextX = Math.min(196, 14 + titleWidth + 4);
-    const availableWidth = 196 - contextX;
+    const contextX = Math.min(right, 14 + titleWidth + 4);
+    const availableWidth = right - contextX;
     const context = `— ${branded.context}`;
     doc.setFont("helvetica", "normal");
     let fittedContext = context;
@@ -113,7 +123,7 @@ export function exportToPDF(
 
   if (branded?.summary) {
     doc.setFillColor(211, 244, 236);
-    doc.roundedRect(14, 40, 182, 13, 2, 2, "F");
+    doc.roundedRect(14, 40, right - 14, 13, 2, 2, "F");
     doc.setFontSize(9);
     doc.setTextColor(15, 118, 110);
     doc.text(branded.summary, 19, 48);
@@ -124,14 +134,15 @@ export function exportToPDF(
     body: rows,
     startY: branded ? (branded.summary ? 59 : 41) : subtitle ? 36 : 30,
     styles: {
-      fontSize: 9,
-      cellPadding: 2,
+      fontSize: landscape ? 10 : 9,
+      cellPadding: landscape ? 2.5 : 2,
       textColor: branded ? [12, 26, 23] : 20,
       lineColor: branded ? [226, 236, 233] : 200,
     },
     headStyles: { fillColor: branded ? teal : [82, 130, 95], textColor: 255, fontStyle: "bold" },
     alternateRowStyles: { fillColor: branded ? [251, 253, 252] : [248, 245, 235] },
     margin: branded ? { top: 18, bottom: 18, left: 14, right: 14 } : undefined,
+    columnStyles: presentation?.columnStyles,
     didParseCell,
   });
 
@@ -140,11 +151,11 @@ export function exportToPDF(
     for (let page = 1; page <= pageCount; page += 1) {
       doc.setPage(page);
       doc.setDrawColor(226, 236, 233);
-      doc.line(14, 282, 196, 282);
+      doc.line(14, pageHeight - 15, right, pageHeight - 15);
       doc.setFontSize(8);
       doc.setTextColor(92, 117, 112);
-      doc.text("Esperanza de San Pablo · Una Confirmación de Fe", 14, 288);
-      doc.text(`Página ${page} de ${pageCount}`, 196, 288, { align: "right" });
+      doc.text("Esperanza de San Pablo · Una Confirmación de Fe", 14, pageHeight - 9);
+      doc.text(`Página ${page} de ${pageCount}`, right, pageHeight - 9, { align: "right" });
     }
   }
 

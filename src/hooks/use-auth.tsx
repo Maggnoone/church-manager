@@ -25,6 +25,7 @@ interface AuthContextValue {
   isCatequista: boolean;
   isSecretaria: boolean;
   canSeePagos: boolean;
+  canSeePagosBoleta: boolean;
   canRegisterPagos: boolean;
   canAccessPagosRetiro: boolean;
   signOut: () => Promise<void>;
@@ -275,6 +276,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isCatequista,
         isSecretaria,
         canSeePagos: isAdmin || isTesorero,
+        canSeePagosBoleta: isAdmin || isTesorero || isSecretaria,
         canRegisterPagos: isAdmin || isTesorero || isSecretaria,
         canAccessPagosRetiro: isAdmin || isTesorero || isSecretaria || isCatequista,
         signOut,

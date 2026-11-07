@@ -47,7 +47,8 @@ type FormValues = z.infer<typeof schema>;
 
 function CharlasPage() {
   const qc = useQueryClient();
-  const { isAdmin, isSecretaria } = useAuth();
+  const { isAdmin, isCatequista, isSecretaria } = useAuth();
+  const canDelete = isAdmin || isCatequista;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Charla | null>(null);
 
@@ -199,10 +200,10 @@ function CharlasPage() {
                     <TableCell>{(r.group_id && groupNames.get(r.group_id)) || "—"}</TableCell>
                     <TableCell className="text-right">
                       {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar charla ${r.titulo}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
-                      {isAdmin && (
+                      {canDelete && (
                         <DeleteDialog
                           title={`¿Eliminar charla "${r.titulo}"?`}
-                          description="Esta acción eliminará permanentemente la sesión del itinerario."
+                          description="Esta acción eliminará permanentemente la sesión del itinerario, junto con la asistencia y los materiales registrados en ella."
                           trigger={
                             <Button size="icon" variant="ghost" aria-label={`Eliminar charla ${r.titulo}`} disabled={remove.isPending}>
                               <Trash2 className="h-4 w-4 text-destructive" />
@@ -241,10 +242,10 @@ function CharlasPage() {
                       <span className="font-semibold">{r.titulo}</span>
                       <div className="flex gap-1">
                         {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar charla ${r.titulo}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
-                        {isAdmin && (
+                        {canDelete && (
                           <DeleteDialog
                             title={`¿Eliminar charla "${r.titulo}"?`}
-                            description="Esta acción eliminará permanentemente la sesión del itinerario."
+                            description="Esta acción eliminará permanentemente la sesión del itinerario, junto con la asistencia y los materiales registrados en ella."
                             trigger={
                               <Button size="icon" variant="ghost" aria-label={`Eliminar charla ${r.titulo}`} disabled={remove.isPending}>
                                 <Trash2 className="h-4 w-4 text-destructive" />

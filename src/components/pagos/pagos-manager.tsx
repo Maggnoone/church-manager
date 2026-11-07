@@ -49,6 +49,7 @@ import {
 import type { PagoWithRelations, PaymentMethod } from "@/integrations/supabase/types";
 import type { PagoEsperanza } from "@/hooks/use-data";
 import { buildBalance, buildTotals, type BalanceRow } from "@/lib/balances";
+import { buildPagosPdfPresentation } from "@/lib/pagos-pdf";
 
 interface PagosManagerProps {
   concepto: "retiro" | "boleta";
@@ -75,7 +76,9 @@ export function PagosManager({ concepto }: PagosManagerProps) {
     : "Configurar costo de la boleta";
   const pdfTitle = isRetiro ? "Estado de Pagos del Retiro" : "Estado de Pagos de la Boleta";
 
-  const { canSeePagos, canAccessPagosRetiro } = useAuth();
+  const { canSeePagos, canSeePagosBoleta, canRegisterPagos, canAccessPagosRetiro } = useAuth();
+  // Boleta: admin/tesorero/secretaria registran; el costo sigue siendo admin/tesorero.
+  const canRegisterHere = isRetiro || canRegisterPagos;
   const qc = useQueryClient();
   const [openCosto, setOpenCosto] = useState(false);
   const [openPago, setOpenPago] = useState(false);
@@ -288,7 +291,7 @@ export function PagosManager({ concepto }: PagosManagerProps) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const canAccessPage = isRetiro ? canAccessPagosRetiro : canSeePagos;
+  const canAccessPage = isRetiro ? canAccessPagosRetiro : canSeePagosBoleta;
   if (!canAccessPage) return <Navigate to="/app" />;
 
   const handleExport = (kind: "xlsx" | "pdf") => {
@@ -300,14 +303,27 @@ export function PagosManager({ concepto }: PagosManagerProps) {
       Cumplimiento: `${Math.round(b.pct)}%`,
     }));
     if (kind === "xlsx") exportToXLSX(data, exportFilename, "Pagos");
-    else
+    else {
+      const pdf = buildPagosPdfPresentation({
+        title: pdfTitle,
+        personLabel: personColumnLabel,
+        balances,
+        costoPorPersona,
+        totalRecaudado,
+        metaTotal,
+        pendienteTotal,
+        context: isEsperanza ? "Esperanza" : undefined,
+      });
       exportToPDF(
-        pdfTitle,
-        Object.keys(data[0] ?? { x: 1 }),
-        data.map((d) => Object.values(d) as (string | number)[]),
+        pdf.title,
+        pdf.columns,
+        pdf.rows,
         exportFilename,
-        `Recaudado: ${formatCurrency(totalRecaudado)} · Pendiente: ${formatCurrency(pendienteTotal)}`,
+        pdf.subtitle,
+        pdf.didParseCell,
+        pdf.options,
       );
+    }
   };
 
   const emptyBalanceMessage = isEsperanza
@@ -349,10 +365,12 @@ export function PagosManager({ concepto }: PagosManagerProps) {
             </Button>
             )}
           </div>
+          {canRegisterHere && (
           <Button onClick={() => setOpenPago(true)} className="w-full max-sm:w-full">
             <Plus className="mr-2 h-4 w-4" />
             Registrar pago
           </Button>
+          )}
         </div>
       </div>
 

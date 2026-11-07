@@ -42,6 +42,13 @@ import { CategoryDonutChart } from "@/components/dashboard/category-donut-chart"
 import { ConfirmandoAttendanceDetail } from "@/components/dashboard/confirmando-attendance-detail";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
 import { exportToCSV, exportToXLSX, exportToPDF, formatCurrency, formatDate } from "@/lib/export";
+import { buildConfirmandosPdfPresentation, type DirectoryPdfPresentation } from "@/lib/directory-pdf";
+import {
+  buildAptosConfirmadosPdfPresentation,
+  buildHistorialPagosPdfPresentation,
+  buildPendientesAptitudPdfPresentation,
+  buildSinBautismoPdfPresentation,
+} from "@/lib/reportes-pdf";
 import {
   ClipboardList,
   FileSpreadsheet,
@@ -76,11 +83,15 @@ function runExport(
   rows: Record<string, unknown>[],
   filename: string,
   subtitle?: string,
+  pdf?: () => DirectoryPdfPresentation,
 ) {
   if (!rows.length) return toast.warning("Sin datos para exportar");
   if (kind === "csv") exportToCSV(rows, filename);
   else if (kind === "xlsx") exportToXLSX(rows, filename, "Reporte");
-  else {
+  else if (pdf) {
+    const p = pdf();
+    exportToPDF(p.title, p.columns, p.rows, filename, p.subtitle, p.didParseCell, p.options);
+  } else {
     const cols = Object.keys(rows[0]);
     const vals = rows.map((d) => Object.values(d) as (string | number)[]);
     exportToPDF(title, cols, vals, filename, subtitle);
@@ -1108,6 +1119,8 @@ interface ReporteDef {
   desc: string;
   icon: React.ComponentType<{ className?: string }>;
   data: () => Record<string, unknown>[];
+  /** Branded PDF layout; every report in the Exportar tab provides one. */
+  pdf: () => DirectoryPdfPresentation;
   filename: string;
 }
 
@@ -1135,6 +1148,7 @@ function ExportarSection() {
           Comunión: c.has_communion ? "Sí" : "No",
           Estado: c.status,
         })),
+      pdf: () => buildConfirmandosPdfPresentation(confirmandos),
       filename: "confirmandos-completo",
     },
     {
@@ -1149,6 +1163,7 @@ function ExportarSection() {
           Comunión: c.has_communion ? "Sí" : "Falta",
           Padrino: c.padrinos?.full_name ?? "Sin asignar",
         })),
+      pdf: () => buildPendientesAptitudPdfPresentation(pendientes),
       filename: "pendientes-aptitud",
     },
     {
@@ -1162,6 +1177,7 @@ function ExportarSection() {
           Estado: c.status,
           Fecha_confirmación: c.fecha_confirmacion ?? "—",
         })),
+      pdf: () => buildAptosConfirmadosPdfPresentation(aptos),
       filename: "aptos-confirmados",
     },
     {
@@ -1174,6 +1190,7 @@ function ExportarSection() {
           CI: c.dni,
           Contacto: c.contacto_padres ?? c.telefono,
         })),
+      pdf: () => buildSinBautismoPdfPresentation(sinBautismo),
       filename: "sin-bautismo",
     },
     ...(canSeePagos
@@ -1190,6 +1207,7 @@ function ExportarSection() {
                 Método: p.metodo,
                 Referencia: p.referencia ?? "",
               })),
+            pdf: () => buildHistorialPagosPdfPresentation(pagos, "Retiro"),
             filename: "pagos-historial",
           },
         ]
@@ -1223,7 +1241,7 @@ function ExportarSection() {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => runExport("pdf", r.title, r.data(), r.filename)}
+              onClick={() => runExport("pdf", r.title, r.data(), r.filename, undefined, r.pdf)}
             >
               <FileText className="mr-2 h-4 w-4" />
               PDF

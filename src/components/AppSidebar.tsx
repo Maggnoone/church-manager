@@ -33,7 +33,7 @@ import logoESP from "@/assets/logoESP.png";
 export function AppSidebar() {
   const { isMobile, setOpenMobile } = useSidebar();
   const currentPath = useRouterState({ select: (r) => r.location.pathname });
-  const { user, roles, signOut, canSeePagos, canAccessPagosRetiro, isAdmin, isCatequista, isSecretaria } = useAuth();
+  const { user, roles, signOut, canSeePagosBoleta, canAccessPagosRetiro, isAdmin, isCatequista, isSecretaria } = useAuth();
   const navigate = useNavigate();
 
   const handleNav = () => {
@@ -71,11 +71,13 @@ export function AppSidebar() {
     ...(canAccessPagosRetiro
       ? [{ title: "Pagos del Retiro", url: "/app/pagos-retiro", icon: Wallet }]
       : []),
-    ...(canSeePagos
+    ...(canSeePagosBoleta
       ? [{ title: "Pagos de la Boleta", url: "/app/pagos-boleta", icon: Receipt }]
       : []),
     { title: "Reportes", url: "/app/reportes", icon: FileBarChart },
-    ...(isAdmin ? [{ title: "Configuración", url: "/app/configuracion", icon: Settings }] : []),
+    ...(isAdmin || isCatequista
+      ? [{ title: "Configuración", url: "/app/configuracion", icon: Settings }]
+      : []),
   ];
 
   const handleLogout = async () => {
@@ -122,7 +124,7 @@ export function AppSidebar() {
                     asChild
                     isActive={isActive(item.url)}
                     title={item.title}
-                    className="sidebar-rail-item data-[active=true]:bg-foreground data-[active=true]:text-background data-[active=true]:shadow-soft data-[active=true]:hover:bg-foreground data-[active=true]:hover:text-background"
+                    className="sidebar-rail-item data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-soft data-[active=true]:hover:bg-sidebar-primary data-[active=true]:hover:text-sidebar-primary-foreground"
                   >
                     <Link to={item.url} onClick={handleNav}>
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center">
@@ -147,7 +149,7 @@ export function AppSidebar() {
                     asChild
                     isActive={isActive(item.url)}
                     title={item.title}
-                    className="sidebar-rail-item data-[active=true]:bg-foreground data-[active=true]:text-background data-[active=true]:shadow-soft data-[active=true]:hover:bg-foreground data-[active=true]:hover:text-background"
+                    className="sidebar-rail-item data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-soft data-[active=true]:hover:bg-sidebar-primary data-[active=true]:hover:text-sidebar-primary-foreground"
                   >
                     <Link to={item.url} onClick={handleNav}>
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center">
@@ -172,7 +174,7 @@ export function AppSidebar() {
                     asChild
                     isActive={isActive(item.url)}
                     title={item.title}
-                    className="sidebar-rail-item data-[active=true]:bg-foreground data-[active=true]:text-background data-[active=true]:shadow-soft data-[active=true]:hover:bg-foreground data-[active=true]:hover:text-background"
+                    className="sidebar-rail-item data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-soft data-[active=true]:hover:bg-sidebar-primary data-[active=true]:hover:text-sidebar-primary-foreground"
                   >
                     <Link to={item.url} onClick={handleNav}>
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center">

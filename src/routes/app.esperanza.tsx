@@ -40,6 +40,7 @@ import { FieldError } from "@/components/FieldError";
 import { DeleteDialog } from "@/components/DeleteDialog";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
 import { exportToCSV, exportToXLSX, exportToPDF } from "@/lib/export";
+import { buildEsperanzaPdfPresentation } from "@/lib/directory-pdf";
 import { formatDate } from "@/lib/format";
 import { toast } from "sonner";
 import {
@@ -205,14 +206,14 @@ function EsperanzaPage() {
     if (!data.length) return toast.warning("No hay datos para exportar");
     if (kind === "csv") exportToCSV(data, "esperanza");
     else if (kind === "xlsx") exportToXLSX(data, "esperanza", "Esperanza");
-    else
-      exportToPDF(
-        "Listado de Esperanza",
-        Object.keys(data[0]),
-        data.map((d) => Object.values(d) as (string | number)[]),
-        "esperanza",
-        `Total: ${data.length} registros`,
-      );
+    else {
+      const filters = [
+        statusFilter !== "all" ? `Estado: ${statusFilter === "activo" ? "Activos" : "Inactivos"}` : null,
+        search.trim() ? `Búsqueda: "${search.trim()}"` : null,
+      ].filter(Boolean);
+      const pdf = buildEsperanzaPdfPresentation(filtered, filters.length ? filters.join(" · ") : undefined);
+      exportToPDF(pdf.title, pdf.columns, pdf.rows, "esperanza", pdf.subtitle, pdf.didParseCell, pdf.options);
+    }
   };
 
   if ((isCatequista || isSecretaria) && !isAdmin) return <Navigate to="/app" />;

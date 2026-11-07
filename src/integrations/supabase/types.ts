@@ -629,6 +629,7 @@ export type CharlaUpdate = TablesUpdate<"charlas">;
 
 export type Grupo = Tables<"grupos">;
 export type GrupoInsert = TablesInsert<"grupos">;
+export type GrupoUpdate = TablesUpdate<"grupos">;
 
 export type Asistencia = Tables<"asistencia">;
 export type AsistenciaInsert = TablesInsert<"asistencia">;

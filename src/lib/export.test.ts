@@ -77,6 +77,24 @@ describe("exportToPDF attendance presentation", () => {
     expect(pdf.save).toHaveBeenCalledWith("attendance.pdf");
   });
 
+  it("lays out header, summary and footer across the page width in landscape", async () => {
+    const { default: JsPdf } = await import("jspdf");
+    exportToPDF("Listado", ["Nombre"], [["Ada"]], "listado", "Sub", undefined, {
+      brandedAttendance: { summary: "1 registro" },
+      orientation: "landscape",
+    });
+
+    expect(JsPdf).toHaveBeenCalledWith({ orientation: "landscape" });
+    expect(pdf.rect).toHaveBeenCalledWith(0, 0, 297, 4, "F");
+    expect(pdf.roundedRect).toHaveBeenCalledWith(14, 40, 269, 13, 2, 2, "F");
+    expect(pdf.line).toHaveBeenCalledWith(14, 195, 283, 195);
+    expect(pdf.text).toHaveBeenCalledWith("Página 1 de 2", 283, 201, { align: "right" });
+    expect(table).toHaveBeenCalledWith(
+      pdf,
+      expect.objectContaining({ styles: expect.objectContaining({ fontSize: 10 }) }),
+    );
+  });
+
   it("places the selected charla beside the report title and fits long context on the same line", () => {
     exportToPDF(
       "Reporte de Asistencia",

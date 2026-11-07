@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -13,15 +13,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ResponsiveDialog } from "@/components/ResponsiveDialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Pencil, Trash2, Download, Inbox } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Inbox, FileSpreadsheet, FileText, FileType } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DeleteDialog } from "@/components/DeleteDialog";
 import { FieldError } from "@/components/FieldError";
 import { TableSkeleton } from "@/components/TableSkeleton";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
 import { toast } from "sonner";
-import { exportToXLSX } from "@/lib/export";
+import { exportToCSV, exportToPDF, exportToXLSX } from "@/lib/export";
+import { buildPadrinosPdfPresentation } from "@/lib/directory-pdf";
 import { useAuth } from "@/hooks/use-auth";
-import { usePadrinos } from "@/hooks/use-data";
+import { useConfirmandos, usePadrinos } from "@/hooks/use-data";
 import type { Padrino, PadrinoInsert } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/app/padrinos")({ component: PadrinosPage });
@@ -45,6 +47,37 @@ function PadrinosPage() {
   const [editing, setEditing] = useState<Padrino | null>(null);
 
   const { data: rows = [], isLoading } = usePadrinos();
+  const { data: confirmandos = [] } = useConfirmandos();
+
+  const ahijadosByPadrino = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const c of confirmandos) {
+      if (!c.padrino_id) continue;
+      map.set(c.padrino_id, [...(map.get(c.padrino_id) ?? []), c.full_name]);
+    }
+    return map;
+  }, [confirmandos]);
+
+  const handleExport = (kind: "csv" | "xlsx" | "pdf") => {
+    if (!rows.length) return toast.warning("No hay datos para exportar");
+    if (kind === "pdf") {
+      const pdf = buildPadrinosPdfPresentation(rows, ahijadosByPadrino);
+      exportToPDF(pdf.title, pdf.columns, pdf.rows, "padrinos", pdf.subtitle, pdf.didParseCell, pdf.options);
+      return;
+    }
+    const data = rows.map((r) => ({
+      Nombre: r.full_name,
+      CI: r.dni ?? "",
+      Teléfono: r.telefono ?? "",
+      Email: r.email ?? "",
+      Parentesco: r.parentesco ?? "",
+      "Ahijado(s)": (ahijadosByPadrino.get(r.id) ?? []).join(", "),
+      Confirmado: r.has_confirmation ? "Sí" : "No",
+      "Casado por Iglesia": r.is_married_church ? "Sí" : "No",
+    }));
+    if (kind === "csv") exportToCSV(data, "padrinos");
+    else exportToXLSX(data, "padrinos", "Padrinos");
+  };
 
   const [page, setPage] = useState(1);
   const totalPages = Math.max(1, Math.ceil(rows.length / LIST_PAGE_SIZE));
@@ -96,9 +129,16 @@ function PadrinosPage() {
           <p className="text-sm text-muted-foreground">Registro completo de padrinos disponibles.</p>
         </div>
         <div className="flex flex-wrap gap-2 max-sm:w-full">
-          <Button variant="outline" className="max-sm:flex-1" onClick={() => exportToXLSX(rows.map((r) => ({ Nombre: r.full_name, CI: r.dni, Teléfono: r.telefono, Email: r.email, Parentesco: r.parentesco, Confirmado: r.has_confirmation ? "Sí" : "No" })), "padrinos")}>
-            <Download className="mr-2 h-4 w-4" />Exportar
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="max-sm:flex-1"><Download className="mr-2 h-4 w-4" />Exportar</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => handleExport("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />Excel (.xlsx)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExport("pdf")}><FileText className="mr-2 h-4 w-4" />PDF</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExport("csv")}><FileType className="mr-2 h-4 w-4" />CSV</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {!isSecretaria && (<Button onClick={openNew} className="max-sm:flex-1"><Plus className="mr-2 h-4 w-4" />Nuevo</Button>)}
         </div>
       </div>
@@ -129,7 +169,7 @@ function PadrinosPage() {
                     <TableCell>{r.parentesco ?? "—"}</TableCell>
                     <TableCell>{r.has_confirmation ? "Sí" : "No"}</TableCell>
                     <TableCell className="text-right">
-                      {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar padrino ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
+                      <Button size="icon" variant="ghost" aria-label={`Editar padrino ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
                       {isAdmin && (
                         <DeleteDialog
                           title={`¿Eliminar a ${r.full_name}?`}
@@ -171,7 +211,7 @@ function PadrinosPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug max-[375px]:text-[13px]">{r.full_name}</span>
                       <div className="flex shrink-0 gap-1">
-                        {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar padrino ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
+                        <Button size="icon" variant="ghost" aria-label={`Editar padrino ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
                         {isAdmin && (
                           <DeleteDialog
                             title={`¿Eliminar a ${r.full_name}?`}

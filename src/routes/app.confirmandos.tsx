@@ -25,6 +25,7 @@ import { calculateAge, formatDate } from "@/lib/format";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
 import { toast } from "sonner";
 import { exportToCSV, exportToPDF, exportToXLSX } from "@/lib/export";
+import { buildConfirmandosPdfPresentation } from "@/lib/directory-pdf";
 import { useAuth } from "@/hooks/use-auth";
 import { useConfirmandos, useGruposSimple, usePadrinosSimple } from "@/hooks/use-data";
 import type { ConfirmandoWithRelations, ConfirmandoInsert, ConfirmandoStatus } from "@/integrations/supabase/types";
@@ -216,14 +217,14 @@ function ConfirmandosPage() {
     if (!data.length) return toast.warning("No hay datos para exportar");
     if (kind === "csv") exportToCSV(data, "confirmandos");
     else if (kind === "xlsx") exportToXLSX(data, "confirmandos", "Confirmandos");
-    else
-      exportToPDF(
-        "Listado de Confirmandos",
-        Object.keys(data[0]),
-        data.map((d) => Object.values(d) as (string | number)[]),
-        "confirmandos",
-        `Total: ${data.length} registros`,
-      );
+    else {
+      const filters = [
+        statusFilter !== "all" ? `Estado: ${statusLabel[statusFilter as ConfirmandoStatus] ?? statusFilter}` : null,
+        search.trim() ? `Búsqueda: "${search.trim()}"` : null,
+      ].filter(Boolean);
+      const pdf = buildConfirmandosPdfPresentation(filtered, filters.length ? filters.join(" · ") : undefined);
+      exportToPDF(pdf.title, pdf.columns, pdf.rows, "confirmandos", pdf.subtitle, pdf.didParseCell, pdf.options);
+    }
   };
 
   return (
@@ -333,7 +334,7 @@ function ConfirmandosPage() {
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
                         <Button size="icon" variant="ghost" aria-label={`Ver detalle de ${r.full_name}`} onClick={() => openDetail(r)}><Eye className="h-4 w-4" /></Button>
-                        {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
+                        <Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
                         {isAdmin && (
                           <DeleteDialog
                             title={`¿Eliminar a ${r.full_name}?`}
@@ -383,7 +384,7 @@ function ConfirmandosPage() {
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug max-[375px]:text-[13px]">{r.full_name}</span>
                       <div className="flex shrink-0 gap-1">
                         <Button size="icon" variant="ghost" aria-label={`Ver detalle de ${r.full_name}`} onClick={() => openDetail(r)}><Eye className="h-4 w-4" /></Button>
-                      {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
+                      <Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
                         {isAdmin && (
                           <DeleteDialog
                             title={`¿Eliminar a ${r.full_name}?`}

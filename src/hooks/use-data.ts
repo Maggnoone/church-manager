@@ -588,9 +588,10 @@ export function useAsistenciaHistorial(confirmandoId: string | null) {
 
 /* ── Configuración ── */
 
-export function useProfiles() {
+export function useProfiles({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery<Profile[]>({
     queryKey: ["profiles"],
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from("profiles").select("*").order("full_name");
       if (error) throw error;
@@ -599,9 +600,10 @@ export function useProfiles() {
   });
 }
 
-export function useUserRoles() {
+export function useUserRoles({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery<UserRole[]>({
     queryKey: ["user-roles"],
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from("user_roles").select("*");
       if (error) throw error;
