@@ -32,3 +32,19 @@ export function formatDateTime(value: string | Date | null | undefined) {
   const d = toDate(value);
   return d.toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" });
 }
+
+/** Returns the age in full years at `today`, or null when there is no birth date. */
+export function calculateAge(
+  birthDate: string | Date | null | undefined,
+  today: Date = new Date(),
+): number | null {
+  if (!birthDate) return null;
+  const birth = toDate(birthDate);
+  if (Number.isNaN(birth.getTime())) return null;
+  let age = today.getFullYear() - birth.getFullYear();
+  const beforeBirthday =
+    today.getMonth() < birth.getMonth() ||
+    (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
+  if (beforeBirthday) age -= 1;
+  return age;
+}

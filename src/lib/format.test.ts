@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { calculateAge, formatDate, formatDateTime } from "@/lib/format";
 
 describe("formatDate", () => {
   it("should parse date-only strings as local dates", () => {
@@ -22,5 +22,26 @@ describe("formatDate", () => {
 describe("formatDateTime", () => {
   it("should treat date-only strings as local midnight", () => {
     expect(formatDateTime("2025-01-15")).toBe(formatDateTime(new Date(2025, 0, 15)));
+  });
+});
+
+describe("calculateAge", () => {
+  const today = new Date(2026, 10, 7);
+
+  it("should return null when there is no birth date", () => {
+    expect(calculateAge(null, today)).toBeNull();
+    expect(calculateAge("", today)).toBeNull();
+  });
+
+  it("should count full years once the birthday has passed", () => {
+    expect(calculateAge("2010-03-15", today)).toBe(16);
+  });
+
+  it("should not count the current year before the birthday", () => {
+    expect(calculateAge("2010-12-20", today)).toBe(15);
+  });
+
+  it("should count the year on the birthday itself", () => {
+    expect(calculateAge("2010-11-07", today)).toBe(16);
   });
 });

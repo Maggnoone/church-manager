@@ -377,6 +377,32 @@
   background-color: var(--sidebar-primary);
 }
 
+/* Same scrollbar treatment as the sidebar, reusable for scrollable panels (e.g. dialogs). */
+.scrollbar-themed {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sidebar-primary) 45%, transparent) transparent;
+}
+
+.scrollbar-themed::-webkit-scrollbar {
+  width: 0.4rem;
+  height: 0.4rem;
+}
+
+.scrollbar-themed::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-themed::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--sidebar-primary) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+.scrollbar-themed::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sidebar-primary);
+}
+
 .sidebar-label {
   transition: opacity 260ms ease-out, transform 260ms ease-out;
 }

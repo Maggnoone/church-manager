@@ -16,10 +16,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, Search, Download, Pencil, Trash2, FileSpreadsheet, FileText, FileType, Inbox } from "lucide-react";
+import { Plus, Search, Download, Pencil, Trash2, FileSpreadsheet, FileText, FileType, Inbox, Eye } from "lucide-react";
 import { FieldError } from "@/components/FieldError";
 import { TableSkeleton } from "@/components/TableSkeleton";
 import { DeleteDialog } from "@/components/DeleteDialog";
+import { ConfirmandoDetailDialog } from "@/components/confirmandos/confirmando-detail-dialog";
+import { calculateAge, formatDate } from "@/lib/format";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
 import { toast } from "sonner";
 import { exportToCSV, exportToPDF, exportToXLSX } from "@/lib/export";
@@ -51,6 +53,30 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+function formatBirthWithAge(fechaNacimiento: string | null): string {
+  if (!fechaNacimiento) return "—";
+  const age = calculateAge(fechaNacimiento);
+  return age === null ? formatDate(fechaNacimiento) : `${formatDate(fechaNacimiento)} (${age} años)`;
+}
+
+function BirthCell({ fechaNacimiento }: { fechaNacimiento: string | null }) {
+  if (!fechaNacimiento) return <span className="text-muted-foreground">—</span>;
+  const age = calculateAge(fechaNacimiento);
+  return (
+    <>
+      <div className="leading-tight">{formatDate(fechaNacimiento)}</div>
+      {age !== null && <div className="mt-0.5 text-xs text-muted-foreground">{age} años</div>}
+    </>
+  );
+}
+
+const statusLabel: Record<ConfirmandoStatus, string> = {
+  activo: "Activo",
+  apto: "Apto",
+  confirmado: "Confirmado",
+  baja: "Baja",
+};
+
 function ConfirmandosPage() {
   const qc = useQueryClient();
   const { isAdmin, isSecretaria } = useAuth();
@@ -58,6 +84,8 @@ function ConfirmandosPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ConfirmandoWithRelations | null>(null);
+  const [viewing, setViewing] = useState<ConfirmandoWithRelations | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = LIST_PAGE_SIZE;
 
@@ -74,6 +102,11 @@ function ConfirmandosPage() {
     setEditing(null);
     form.reset({ full_name: "", has_baptism: false, has_communion: false, status: "activo", dni: "", telefono: "", email: "", direccion: "", nombre_padre: "", nombre_madre: "", contacto_padres: "", group_id: "", padrino_id: "", notas: "", fecha_nacimiento: "" });
     setOpen(true);
+  };
+
+  const openDetail = (r: ConfirmandoWithRelations) => {
+    setViewing(r);
+    setDetailOpen(true);
   };
 
   const openEdit = (r: ConfirmandoWithRelations) => {
@@ -255,13 +288,13 @@ function ConfirmandosPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>CI</TableHead>
+                  <TableHead>Confirmando</TableHead>
+                  <TableHead>Teléfono</TableHead>
+                  <TableHead>Nacimiento</TableHead>
                   <TableHead>Grupo</TableHead>
-                  <TableHead>Padrino</TableHead>
                   <TableHead>Sacramentos</TableHead>
                   <TableHead>Estado</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
+                  <TableHead className="w-px text-right">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -277,36 +310,44 @@ function ConfirmandosPage() {
                   </TableCell></TableRow>
                 ) : paginated.map((r) => (
                   <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.full_name}</TableCell>
-                    <TableCell>{r.dni ?? "—"}</TableCell>
-                    <TableCell>{r.grupos?.nombre ?? "—"}</TableCell>
-                    <TableCell>{r.padrinos?.full_name ?? <span className="text-muted-foreground">Sin asignar</span>}</TableCell>
+                    <TableCell className="min-w-[180px] py-3">
+                      <div className="font-medium leading-tight">{r.full_name}</div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">CI {r.dni ?? "—"}</div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{r.telefono ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="whitespace-nowrap py-3">
+                      <BirthCell fechaNacimiento={r.fecha_nacimiento} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{r.grupos?.nombre ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell>
                       <div className="flex gap-1">
-                        <Badge variant={r.has_baptism ? "default" : "outline"}>B</Badge>
-                        <Badge variant={r.has_communion ? "default" : "outline"}>C</Badge>
+                        <Badge variant={r.has_baptism ? "default" : "outline"} title={r.has_baptism ? "Bautizado" : "Sin bautismo"}>B</Badge>
+                        <Badge variant={r.has_communion ? "default" : "outline"} title={r.has_communion ? "Primera comunión" : "Sin primera comunión"}>C</Badge>
                       </div>
                     </TableCell>
                     <TableCell>
                       <Badge variant={r.status === "confirmado" ? "default" : r.status === "apto" ? "secondary" : "outline"}>
-                        {r.status}
+                        {statusLabel[r.status] ?? r.status}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
-                      {isAdmin && (
-                        <DeleteDialog
-                          title={`¿Eliminar a ${r.full_name}?`}
-                          description="Esta acción eliminará permanentemente el registro del confirmando."
-                          trigger={
-                            <Button size="icon" variant="ghost" aria-label={`Eliminar confirmando ${r.full_name}`} disabled={remove.isPending}>
-                              <Trash2 className="h-4 w-4 text-destructive" />
-                            </Button>
-                          }
-                          onConfirm={() => remove.mutate(r.id)}
-                          isPending={remove.isPending}
-                        />
-                      )}
+                      <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
+                        <Button size="icon" variant="ghost" aria-label={`Ver detalle de ${r.full_name}`} onClick={() => openDetail(r)}><Eye className="h-4 w-4" /></Button>
+                        {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
+                        {isAdmin && (
+                          <DeleteDialog
+                            title={`¿Eliminar a ${r.full_name}?`}
+                            description="Esta acción eliminará permanentemente el registro del confirmando."
+                            trigger={
+                              <Button size="icon" variant="ghost" aria-label={`Eliminar confirmando ${r.full_name}`} disabled={remove.isPending}>
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            }
+                            onConfirm={() => remove.mutate(r.id)}
+                            isPending={remove.isPending}
+                          />
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -341,7 +382,8 @@ function ConfirmandosPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug max-[375px]:text-[13px]">{r.full_name}</span>
                       <div className="flex shrink-0 gap-1">
-                        {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
+                        <Button size="icon" variant="ghost" aria-label={`Ver detalle de ${r.full_name}`} onClick={() => openDetail(r)}><Eye className="h-4 w-4" /></Button>
+                      {!isSecretaria && (<Button size="icon" variant="ghost" aria-label={`Editar confirmando ${r.full_name}`} onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>)}
                         {isAdmin && (
                           <DeleteDialog
                             title={`¿Eliminar a ${r.full_name}?`}
@@ -362,12 +404,16 @@ function ConfirmandosPage() {
                       <span className="min-w-0 truncate text-right">{r.dni ?? "—"}</span>
                     </div>
                     <div className="flex items-start justify-between gap-2 text-sm max-[375px]:text-[13px]">
-                      <span className="shrink-0 text-muted-foreground">Grupo</span>
-                      <span className="min-w-0 truncate text-right">{r.grupos?.nombre ?? "—"}</span>
+                      <span className="shrink-0 text-muted-foreground">Teléfono</span>
+                      <span className="min-w-0 truncate text-right">{r.telefono ?? "—"}</span>
                     </div>
                     <div className="flex items-start justify-between gap-2 text-sm max-[375px]:text-[13px]">
-                      <span className="shrink-0 text-muted-foreground">Padrino</span>
-                      <span className="min-w-0 truncate text-right">{r.padrinos?.full_name ?? <span className="text-muted-foreground">Sin asignar</span>}</span>
+                      <span className="shrink-0 text-muted-foreground">Nacimiento</span>
+                      <span className="min-w-0 truncate text-right">{formatBirthWithAge(r.fecha_nacimiento)}</span>
+                    </div>
+                    <div className="flex items-start justify-between gap-2 text-sm max-[375px]:text-[13px]">
+                      <span className="shrink-0 text-muted-foreground">Grupo</span>
+                      <span className="min-w-0 truncate text-right">{r.grupos?.nombre ?? "—"}</span>
                     </div>
                     <div className="flex items-start justify-between gap-2 text-sm max-[375px]:text-[13px]">
                       <span className="shrink-0 text-muted-foreground">Sacramentos</span>
@@ -379,7 +425,7 @@ function ConfirmandosPage() {
                     <div className="flex items-start justify-between gap-2 text-sm max-[375px]:text-[13px]">
                       <span className="shrink-0 text-muted-foreground">Estado</span>
                       <Badge variant={r.status === "confirmado" ? "default" : r.status === "apto" ? "secondary" : "outline"}>
-                        {r.status}
+                        {statusLabel[r.status] ?? r.status}
                       </Badge>
                     </div>
                   </CardContent>
@@ -492,6 +538,8 @@ function ConfirmandosPage() {
           </div>
         </form>
       </ResponsiveDialog>
+
+      <ConfirmandoDetailDialog confirmando={viewing} open={detailOpen} onOpenChange={setDetailOpen} />
     </div>
   );
 }
