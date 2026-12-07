@@ -18,6 +18,10 @@ export function attendanceStatusCellStyle(statusColumnIndex: number) {
       data.cell.styles.fontStyle = "bold";
       data.cell.styles.textColor = [220, 38, 38];
     }
+    if (text === "Justificado") {
+      data.cell.styles.fontStyle = "bold";
+      data.cell.styles.textColor = [217, 119, 6];
+    }
   };
 }
 

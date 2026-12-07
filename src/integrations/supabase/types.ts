@@ -20,6 +20,7 @@ export type Database = {
           confirmando_id: string
           created_at: string
           id: string
+          justificacion: string | null
           notas: string | null
           presente: boolean
           registered_by: string | null
@@ -30,6 +31,7 @@ export type Database = {
           confirmando_id: string
           created_at?: string
           id?: string
+          justificacion?: string | null
           notas?: string | null
           presente?: boolean
           registered_by?: string | null
@@ -40,6 +42,7 @@ export type Database = {
           confirmando_id?: string
           created_at?: string
           id?: string
+          justificacion?: string | null
           notas?: string | null
           presente?: boolean
           registered_by?: string | null

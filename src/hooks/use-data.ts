@@ -535,6 +535,7 @@ export interface AsistenciaHistorialItem {
   charla_id: string;
   confirmando_id: string;
   presente: boolean;
+  justificacion: string | null;
   notas: string | null;
   created_at: string;
   charlas: {
@@ -576,6 +577,7 @@ export function useAsistenciaHistorial(confirmandoId: string | null) {
           charla_id: charla.id,
           confirmando_id: confirmandoId,
           presente: row?.presente ?? false,
+          justificacion: row?.justificacion ?? null,
           notas: row?.notas ?? null,
           created_at: row?.created_at ?? "",
           charlas: charla,

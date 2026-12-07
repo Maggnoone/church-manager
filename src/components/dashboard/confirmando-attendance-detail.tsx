@@ -24,7 +24,51 @@ import { AttendanceTrendChart } from "./attendance-trend-chart";
 import { ListPagination } from "@/components/ListPagination";
 import { attendanceStatusCellStyle, formatDateTime, exportToPDF } from "@/lib/export";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Calendar, CheckCircle2, XCircle, BarChart3, FileDown } from "lucide-react";
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  XCircle,
+  BarChart3,
+  FileCheck,
+  FileDown,
+} from "lucide-react";
+import {
+  attendanceStatusLabel,
+  getAttendanceStatus,
+  type AttendanceStatus,
+} from "@/lib/attendance-status";
+
+function AttendanceStatusBadge({
+  status,
+  withIcon = false,
+}: {
+  status: AttendanceStatus;
+  withIcon?: boolean;
+}) {
+  if (status === "presente") {
+    return (
+      <Badge className="bg-emerald-100 text-emerald-700">
+        {withIcon && <CheckCircle2 className="mr-1 h-3 w-3" />}
+        Presente
+      </Badge>
+    );
+  }
+  if (status === "justificado") {
+    return (
+      <Badge className="bg-amber-100 text-amber-700">
+        {withIcon && <FileCheck className="mr-1 h-3 w-3" />}
+        Justificado
+      </Badge>
+    );
+  }
+  return (
+    <Badge className="bg-rose-100 text-rose-700">
+      {withIcon && <XCircle className="mr-1 h-3 w-3" />}
+      Ausente
+    </Badge>
+  );
+}
 
 interface ConfirmandoAttendanceDetailProps {
   confirmandoId: string | null;
@@ -78,18 +122,23 @@ export function ConfirmandoAttendanceDetail({
   const total = historial.length;
   const presentes = historial.filter((h) => h.presente).length;
   const ausentes = total - presentes;
+  const justificadas = historial.filter((h) => getAttendanceStatus(h) === "justificado").length;
   const pct = total > 0 ? Math.round((presentes / total) * 100) : 0;
 
   const handleExportPDF = () => {
     if (total === 0) return;
-    const columns = ["Charla", "Fecha y hora de charla", "Tipo", "Estado"];
-    const rows = historial.map((h) => [
-      h.charlas?.titulo ?? "—",
-      h.charlas?.fecha ? formatDateTime(h.charlas.fecha) : "—",
-      h.charlas?.tipo ?? "—",
-      h.presente ? "Presente" : "Ausente",
-    ]);
-    const subtitle = `Grupo: ${grupo ?? "Sin grupo"} | ${total} charlas | ${presentes} presentes | ${ausentes} ausentes | ${pct}% asistencia`;
+    const columns = ["Charla", "Fecha y hora de charla", "Tipo", "Estado", "Justificación"];
+    const rows = historial.map((h) => {
+      const status = getAttendanceStatus(h);
+      return [
+        h.charlas?.titulo ?? "—",
+        h.charlas?.fecha ? formatDateTime(h.charlas.fecha) : "—",
+        h.charlas?.tipo ?? "—",
+        attendanceStatusLabel[status],
+        status === "justificado" ? (h.justificacion?.trim() ?? "—") : "—",
+      ];
+    });
+    const subtitle = `Grupo: ${grupo ?? "Sin grupo"} | ${total} charlas | ${presentes} presentes | ${ausentes} ausentes (${justificadas} justificadas) | ${pct}% asistencia`;
     const filename = `asistencia-${fullName ?? "confirmando"}-${new Date().toISOString().split("T")[0]}`;
     exportToPDF(
       `Historial de Asistencia - ${fullName ?? "Confirmando"}`,
@@ -100,7 +149,7 @@ export function ConfirmandoAttendanceDetail({
       attendanceStatusCellStyle(3),
       {
         brandedAttendance: {
-          summary: `${total} charlas · ${presentes} presentes · ${ausentes} ausentes · ${pct}% de asistencia`,
+          summary: `${total} charlas · ${presentes} presentes · ${ausentes} ausentes (${justificadas} justificadas) · ${pct}% de asistencia`,
         },
       },
     );
@@ -182,6 +231,11 @@ export function ConfirmandoAttendanceDetail({
                     </CardHeader>
                     <CardContent>
                       <div className="text-2xl font-semibold text-destructive">{ausentes}</div>
+                      {justificadas > 0 && (
+                        <p className="mt-0.5 text-xs text-amber-700">
+                          {justificadas} {justificadas === 1 ? "justificada" : "justificadas"}
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
                   <Card className="shadow-soft">
@@ -248,16 +302,11 @@ export function ConfirmandoAttendanceDetail({
                                   {h.charlas?.tipo ?? "—"}
                                 </TableCell>
                                 <TableCell>
-                                  {h.presente ? (
-                                    <Badge className="bg-emerald-100 text-emerald-700">
-                                      <CheckCircle2 className="mr-1 h-3 w-3" />
-                                      Presente
-                                    </Badge>
-                                  ) : (
-                                    <Badge className="bg-rose-100 text-rose-700">
-                                      <XCircle className="mr-1 h-3 w-3" />
-                                      Ausente
-                                    </Badge>
+                                  <AttendanceStatusBadge status={getAttendanceStatus(h)} withIcon />
+                                  {getAttendanceStatus(h) === "justificado" && (
+                                    <p className="mt-1 max-w-[16rem] text-xs italic text-muted-foreground">
+                                      “{h.justificacion?.trim()}”
+                                    </p>
                                   )}
                                 </TableCell>
                               </TableRow>
@@ -274,13 +323,7 @@ export function ConfirmandoAttendanceDetail({
                                 <span className="font-semibold text-sm">
                                   {h.charlas?.titulo ?? "—"}
                                 </span>
-                                {h.presente ? (
-                                  <Badge className="bg-emerald-100 text-emerald-700">
-                                    Presente
-                                  </Badge>
-                                ) : (
-                                  <Badge className="bg-rose-100 text-rose-700">Ausente</Badge>
-                                )}
+                                <AttendanceStatusBadge status={getAttendanceStatus(h)} />
                               </div>
                               <div className="flex items-start justify-between gap-2 text-sm">
                                 <span className="text-muted-foreground">Fecha y hora de charla</span>
@@ -290,6 +333,16 @@ export function ConfirmandoAttendanceDetail({
                                 <span className="text-muted-foreground">Tipo</span>
                                 <span className="capitalize">{h.charlas?.tipo ?? "—"}</span>
                               </div>
+                              {getAttendanceStatus(h) === "justificado" && (
+                                <div className="flex items-start justify-between gap-2 text-sm">
+                                  <span className="shrink-0 text-muted-foreground">
+                                    Justificación
+                                  </span>
+                                  <span className="text-right italic">
+                                    {h.justificacion?.trim()}
+                                  </span>
+                                </div>
+                              )}
                             </CardContent>
                           </Card>
                         ))}

@@ -161,11 +161,18 @@ describe("exportToPDF attendance presentation", () => {
       cell: { text: ["Ausente"], styles: {} as Record<string, unknown> },
     };
 
+    const justified = {
+      column: { index: 3 },
+      cell: { text: ["Justificado"], styles: {} as Record<string, unknown> },
+    };
+
     style(present);
     style(absent);
+    style(justified);
 
     expect(present.cell.styles).toEqual({ fontStyle: "bold" });
     expect(absent.cell.styles).toEqual({ fontStyle: "bold", textColor: [220, 38, 38] });
+    expect(justified.cell.styles).toEqual({ fontStyle: "bold", textColor: [217, 119, 6] });
   });
 
   it("keeps legacy report styling as the default", () => {

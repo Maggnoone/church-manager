@@ -172,6 +172,27 @@ describe("useAsistenciaHistorial", () => {
       { charla_id: "c2", presente: false, titulo: "Charla 2" },
     ]);
   });
+
+  it("carries the absence justification into the historial", async () => {
+    mockResponses.charlas = [
+      { id: "c1", titulo: "Charla 1", fecha: "2026-01-15", tipo: "teorica" },
+      { id: "c2", titulo: "Charla 2", fecha: "2026-01-22", tipo: "teorica" },
+    ];
+    mockResponses.asistencia = [
+      {
+        id: "a1",
+        charla_id: "c1",
+        confirmando_id: "conf-1",
+        presente: false,
+        justificacion: "Fiebre",
+      },
+    ];
+
+    const { result } = renderHook(() => useAsistenciaHistorial("conf-1"), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.map((h) => h.justificacion)).toEqual(["Fiebre", null]);
+  });
 });
 
 describe("attendance report summaries", () => {

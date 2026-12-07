@@ -16,14 +16,28 @@ import {
   exportToXLSX,
   exportToPDF,
 } from "@/lib/export";
-import { ClipboardCheck, Download, FileSpreadsheet, FileText, Search, X } from "lucide-react";
+import {
+  ClipboardCheck,
+  Download,
+  FileCheck,
+  FileSpreadsheet,
+  FileText,
+  PenLine,
+  Search,
+  X,
+} from "lucide-react";
 import { useCharlasList, useConfirmandosActivos, useAsistencia, useGruposSimple } from "@/hooks/use-data";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
+import { JustificacionDialog } from "@/components/asistencia/justificacion-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import type { Asistencia } from "@/integrations/supabase/types";
 import { getAttendanceExportDate } from "@/lib/attendance-export-data";
+import { attendanceStatusLabel, getAttendanceStatus } from "@/lib/attendance-status";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/app/asistencia")({ component: AsistenciaPage });
+
+type AsistenciaChange = { confirmando_id: string; presente: boolean; justificacion: string | null };
 
 // Minúsculas y sin acentos, para que "rondon" encuentre "Rondón".
 function normalizeSearch(value: string): string {
@@ -53,27 +67,40 @@ function AsistenciaPage() {
     return m;
   }, [asistencia]);
 
-  const toggle = useMutation({
-    mutationFn: async ({ confirmando_id, presente }: { confirmando_id: string; presente: boolean }) => {
+  // Una justificación solo puede existir con presente = false (CHECK en la BD).
+  const saveAsistencia = useMutation({
+    mutationFn: async ({ confirmando_id, presente, justificacion }: AsistenciaChange) => {
       const existing = asistMap.get(confirmando_id);
       if (existing?.id) {
-        const { error } = await supabase.from("asistencia").update({ presente }).eq("id", existing.id);
-        if (error) throw error;
-      } else {
         const { error } = await supabase
           .from("asistencia")
-          .insert({ charla_id: charlaId, confirmando_id, presente, registered_by: user?.id });
+          .update({ presente, justificacion })
+          .eq("id", existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("asistencia").insert({
+          charla_id: charlaId,
+          confirmando_id,
+          presente,
+          justificacion,
+          registered_by: user?.id,
+        });
         if (error) throw error;
       }
     },
-    onMutate: async ({ confirmando_id, presente }) => {
+    onMutate: async ({ confirmando_id, presente, justificacion }) => {
       await qc.cancelQueries({ queryKey: ["asistencia", charlaId] });
       const previous = qc.getQueryData<Asistencia[]>(["asistencia", charlaId]);
       qc.setQueryData<Asistencia[]>(["asistencia", charlaId], (old = []) => {
         const exists = old.some((a) => a.confirmando_id === confirmando_id);
         return exists
-          ? old.map((a) => (a.confirmando_id === confirmando_id ? { ...a, presente } : a))
-          : [...old, { confirmando_id, presente, charla_id: charlaId } as Asistencia];
+          ? old.map((a) =>
+              a.confirmando_id === confirmando_id ? { ...a, presente, justificacion } : a,
+            )
+          : [
+              ...old,
+              { confirmando_id, presente, justificacion, charla_id: charlaId } as Asistencia,
+            ];
       });
       return { previous };
     },
@@ -86,8 +113,58 @@ function AsistenciaPage() {
       qc.invalidateQueries({ queryKey: ["asistencias"] });
       qc.invalidateQueries({ queryKey: ["asistencia-resumen"] });
       qc.invalidateQueries({ queryKey: ["asistencia-por-confirmando"] });
+      qc.invalidateQueries({ queryKey: ["asistencia-historial"] });
     },
   });
+
+  // La justificación se copia al abrir el diálogo para que la actualización optimista no lo altere.
+  const [justificando, setJustificando] = useState<{
+    id: string;
+    nombre: string;
+    justificacion: string | null;
+  } | null>(null);
+  const [savingJustificacion, setSavingJustificacion] = useState(false);
+
+  const handleToggle = (confirmandoId: string, nombre: string, presente: boolean) => {
+    const previousJustificacion = asistMap.get(confirmandoId)?.justificacion?.trim() || null;
+    saveAsistencia
+      .mutateAsync({ confirmando_id: confirmandoId, presente, justificacion: null })
+      .then(() => {
+        if (!presente || !previousJustificacion) return;
+        toast(`Se quitó la justificación de ${nombre}`, {
+          action: {
+            label: "Deshacer",
+            onClick: () =>
+              saveAsistencia.mutate({
+                confirmando_id: confirmandoId,
+                presente: false,
+                justificacion: previousJustificacion,
+              }),
+          },
+        });
+      })
+      .catch(() => {
+        // onError ya revirtió el cambio y mostró el error.
+      });
+  };
+
+  const commitJustificacion = async (justificacion: string | null, successMessage: string) => {
+    if (!justificando) return;
+    setSavingJustificacion(true);
+    try {
+      await saveAsistencia.mutateAsync({
+        confirmando_id: justificando.id,
+        presente: false,
+        justificacion,
+      });
+      setJustificando(null);
+      toast.success(successMessage);
+    } catch {
+      // onError ya revirtió el cambio y mostró el error; el diálogo queda abierto con el texto.
+    } finally {
+      setSavingJustificacion(false);
+    }
+  };
 
   const filteredConfirmandos = useMemo(() => {
     if (grupoFilter === "all") return confirmandos;
@@ -108,9 +185,17 @@ function AsistenciaPage() {
     currentPage * LIST_PAGE_SIZE,
   );
 
-  const presentes = useMemo(() => {
-    return filteredConfirmandos.filter((c) => asistMap.get(c.id)?.presente).length;
+  const { presentes, justificados } = useMemo(() => {
+    let presentes = 0;
+    let justificados = 0;
+    for (const c of filteredConfirmandos) {
+      const status = getAttendanceStatus(asistMap.get(c.id));
+      if (status === "presente") presentes += 1;
+      else if (status === "justificado") justificados += 1;
+    }
+    return { presentes, justificados };
   }, [filteredConfirmandos, asistMap]);
+  const ausentes = filteredConfirmandos.length - presentes - justificados;
 
   // Reset page when filters change
   useEffect(() => {
@@ -123,10 +208,12 @@ function AsistenciaPage() {
     if (!charlaId || filteredConfirmandos.length === 0) return [];
     return filteredConfirmandos.map((c) => {
       const a = asistMap.get(c.id);
+      const status = getAttendanceStatus(a);
       return {
         Confirmando: c.full_name,
         Grupo: c.grupos?.nombre ?? "Sin grupo",
-        Estado: a?.presente ? "Presente" : "Ausente",
+        Estado: attendanceStatusLabel[status],
+        Justificación: status === "justificado" ? (a?.justificacion?.trim() ?? "") : "",
         "Fecha y hora de charla": getAttendanceExportDate(charlaSeleccionada, a),
       };
     });
@@ -149,8 +236,14 @@ function AsistenciaPage() {
   const handleExportPDF = () => {
     if (!exportData.length) { toast.error("No hay datos para exportar"); return; }
     const filename = `asistencia-${charlaSeleccionada?.titulo || "charla"}-${new Date().toISOString().split("T")[0]}`;
-    const columns = ["Confirmando", "Grupo", "Estado", "Fecha y hora de charla"];
-    const rows = exportData.map((item) => [item["Confirmando"], item["Grupo"], item["Estado"], item["Fecha y hora de charla"]]);
+    const columns = ["Confirmando", "Grupo", "Estado", "Justificación", "Fecha y hora de charla"];
+    const rows = exportData.map((item) => [
+      item["Confirmando"],
+      item["Grupo"],
+      item["Estado"],
+      item["Justificación"] || "—",
+      item["Fecha y hora de charla"],
+    ]);
     const subtitle = `${formatDateTime(charlaSeleccionada?.fecha)} | ${presentes}/${filteredConfirmandos.length} presentes`;
     exportToPDF(
       "Reporte de Asistencia",
@@ -161,7 +254,7 @@ function AsistenciaPage() {
       attendanceStatusCellStyle(2),
       {
         brandedAttendance: {
-          summary: `${filteredConfirmandos.length} confirmandos · ${presentes} presentes · ${filteredConfirmandos.length - presentes} ausentes`,
+          summary: `${filteredConfirmandos.length} confirmandos · ${presentes} presentes · ${justificados} justificados · ${ausentes} ausentes`,
           context: charlaSeleccionada?.titulo || "—",
         },
       },
@@ -198,7 +291,12 @@ function AsistenciaPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <Badge className="bg-success hover:bg-success/90 text-success-foreground max-sm:flex-1 max-sm:justify-center">{presentes} presentes</Badge>
-              <Badge variant="destructive" className="max-sm:flex-1 max-sm:justify-center">{filteredConfirmandos.length - presentes} ausentes</Badge>
+              <Badge className="bg-warning hover:bg-warning/90 text-warning-foreground max-sm:flex-1 max-sm:justify-center">
+                {justificados} justificados
+              </Badge>
+              <Badge variant="destructive" className="max-sm:flex-1 max-sm:justify-center">
+                {ausentes} ausentes
+              </Badge>
               <div className="flex flex-wrap items-center gap-1 max-md:w-full max-md:px-1">
                 <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><Download className="h-4 w-4" /><span className="ml-1">CSV</span></Button>
                 <Button variant="outline" size="sm" onClick={handleExportXLSX} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><FileSpreadsheet className="h-4 w-4" /><span className="ml-1">Excel</span></Button>
@@ -247,15 +345,60 @@ function AsistenciaPage() {
             ) : (
               paginatedConfirmandos.map((c) => {
                 const a = asistMap.get(c.id);
+                const status = getAttendanceStatus(a);
+                const pill = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold max-[375px]:px-2 max-[375px]:text-[11px]";
                 return (
                   <div key={c.id} className="flex items-center justify-between gap-2 rounded-lg border bg-card p-3 shadow-soft max-[375px]:gap-1.5 max-[375px]:rounded-md max-[375px]:p-2">
                     <div className="min-w-0 flex-1 pr-2 max-[375px]:pr-1">
                       <span className="block min-w-0 break-words font-medium text-[15px] leading-snug line-clamp-2 sm:line-clamp-none sm:truncate sm:text-base max-[375px]:text-[13px] max-[375px]:leading-tight">{c.full_name}</span>
-                      <span className="block truncate text-xs text-muted-foreground max-[375px]:text-[11px]">{c.grupos?.nombre ?? "Sin grupo"}</span>
+                      <span className="block truncate text-xs text-muted-foreground max-[375px]:text-[11px]">
+                        {c.grupos?.nombre ?? "Sin grupo"}
+                        {status === "justificado" && (
+                          <span className="italic"> · “{a?.justificacion?.trim()}”</span>
+                        )}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0 max-[375px]:gap-1.5">
-                      <span className={`text-xs font-semibold max-[375px]:text-[11px] ${a?.presente ? "text-success" : "text-destructive"}`}>{a?.presente ? "Presente" : "Ausente"}</span>
-                      <Switch checked={!!a?.presente} onCheckedChange={(v) => toggle.mutate({ confirmando_id: c.id, presente: v })} />
+                      {status === "presente" ? (
+                        <span className={cn(pill, "bg-success/10 text-success")}>Presente</span>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() =>
+                            setJustificando({
+                              id: c.id,
+                              nombre: c.full_name,
+                              justificacion: a?.justificacion?.trim() || null,
+                            })
+                          }
+                          className={cn(
+                            pill,
+                            "relative transition-colors before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+                            status === "justificado"
+                              ? "bg-warning/10 text-warning hover:bg-warning/20"
+                              : "bg-destructive/10 text-destructive hover:bg-destructive/20",
+                          )}
+                        >
+                          {status === "justificado" && (
+                            <FileCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          )}
+                          {attendanceStatusLabel[status]}
+                          {status === "ausente" && (
+                            <PenLine className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
+                          <span className="sr-only">
+                            {status === "justificado"
+                              ? `, ver justificación de ${c.full_name}`
+                              : `, justificar ausencia de ${c.full_name}`}
+                          </span>
+                        </button>
+                      )}
+                      <Switch
+                        checked={!!a?.presente}
+                        onCheckedChange={(v) => handleToggle(c.id, c.full_name, v)}
+                        aria-label={`Marcar presente a ${c.full_name}`}
+                      />
                     </div>
                   </div>
                 );
@@ -271,6 +414,23 @@ function AsistenciaPage() {
           </CardContent>
         </Card>
       )}
+
+      <JustificacionDialog
+        open={!!justificando}
+        onOpenChange={(open) => {
+          if (!open && !savingJustificacion) setJustificando(null);
+        }}
+        confirmandoNombre={justificando?.nombre ?? ""}
+        charlaLabel={
+          charlaSeleccionada
+            ? `${charlaSeleccionada.titulo} — ${formatDateTime(charlaSeleccionada.fecha)}`
+            : ""
+        }
+        initialValue={justificando?.justificacion ?? null}
+        saving={savingJustificacion}
+        onSave={(texto) => commitJustificacion(texto, "Justificación guardada")}
+        onRemove={() => commitJustificacion(null, "Justificación quitada")}
+      />
     </div>
   );
 }
