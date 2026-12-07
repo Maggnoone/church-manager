@@ -80,7 +80,7 @@ const statusLabel: Record<ConfirmandoStatus, string> = {
 
 function ConfirmandosPage() {
   const qc = useQueryClient();
-  const { isAdmin, isSecretaria } = useAuth();
+  const { isAdmin } = useAuth();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [open, setOpen] = useState(false);
@@ -245,7 +245,7 @@ function ConfirmandosPage() {
               <DropdownMenuItem onClick={() => handleExport("csv")}><FileType className="mr-2 h-4 w-4" />CSV</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {!isSecretaria && (<Button onClick={openNew} className="max-sm:flex-1"><Plus className="mr-2 h-4 w-4" />Nuevo</Button>)}
+          <Button onClick={openNew} className="max-sm:flex-1"><Plus className="mr-2 h-4 w-4" />Nuevo</Button>
         </div>
       </div>
 
@@ -306,7 +306,7 @@ function ConfirmandosPage() {
                     <div className="flex flex-col items-center gap-2">
                       <Inbox className="h-8 w-8 opacity-40" />
                       <p>No hay confirmandos registrados.</p>
-                      {!isSecretaria && (<Button size="sm" variant="outline" onClick={openNew}><Plus className="mr-2 h-4 w-4" />Nuevo confirmando</Button>)}
+                      <Button size="sm" variant="outline" onClick={openNew}><Plus className="mr-2 h-4 w-4" />Nuevo confirmando</Button>
                     </div>
                   </TableCell></TableRow>
                 ) : paginated.map((r) => (
@@ -373,7 +373,7 @@ function ConfirmandosPage() {
                 <div className="flex flex-col items-center gap-2">
                   <Inbox className="h-8 w-8 opacity-40" />
                   <p>No hay confirmandos registrados.</p>
-                  {!isSecretaria && (<Button size="sm" variant="outline" onClick={openNew}><Plus className="mr-2 h-4 w-4" />Nuevo confirmando</Button>)}
+                  <Button size="sm" variant="outline" onClick={openNew}><Plus className="mr-2 h-4 w-4" />Nuevo confirmando</Button>
                 </div>
               </div>
             ) : (

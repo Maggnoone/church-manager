@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import {
   attendanceStatusCellStyle,
@@ -15,7 +16,7 @@ import {
   exportToXLSX,
   exportToPDF,
 } from "@/lib/export";
-import { ClipboardCheck, Download, FileSpreadsheet, FileText } from "lucide-react";
+import { ClipboardCheck, Download, FileSpreadsheet, FileText, Search, X } from "lucide-react";
 import { useCharlasList, useConfirmandosActivos, useAsistencia, useGruposSimple } from "@/hooks/use-data";
 import { ListPagination, LIST_PAGE_SIZE } from "@/components/ListPagination";
 import { useAuth } from "@/hooks/use-auth";
@@ -24,10 +25,20 @@ import { getAttendanceExportDate } from "@/lib/attendance-export-data";
 
 export const Route = createFileRoute("/app/asistencia")({ component: AsistenciaPage });
 
+// Minúsculas y sin acentos, para que "rondon" encuentre "Rondón".
+function normalizeSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
 function AsistenciaPage() {
   const qc = useQueryClient();
   const [charlaId, setCharlaId] = useState<string>("");
   const [grupoFilter, setGrupoFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const { user } = useAuth();
 
@@ -83,9 +94,16 @@ function AsistenciaPage() {
     return confirmandos.filter((c) => c.group_id === grupoFilter);
   }, [confirmandos, grupoFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredConfirmandos.length / LIST_PAGE_SIZE));
+  // La búsqueda solo afecta la lista visible; los conteos y exportaciones siguen el filtro de grupo.
+  const visibleConfirmandos = useMemo(() => {
+    const s = normalizeSearch(search);
+    if (!s) return filteredConfirmandos;
+    return filteredConfirmandos.filter((c) => normalizeSearch(c.full_name ?? "").includes(s));
+  }, [filteredConfirmandos, search]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleConfirmandos.length / LIST_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const paginatedConfirmandos = filteredConfirmandos.slice(
+  const paginatedConfirmandos = visibleConfirmandos.slice(
     (currentPage - 1) * LIST_PAGE_SIZE,
     currentPage * LIST_PAGE_SIZE,
   );
@@ -97,7 +115,7 @@ function AsistenciaPage() {
   // Reset page when filters change
   useEffect(() => {
     setPage(1);
-  }, [charlaId, grupoFilter]);
+  }, [charlaId, grupoFilter, search]);
 
   const charlaSeleccionada = charlas.find((c) => c.id === charlaId);
 
@@ -174,9 +192,20 @@ function AsistenciaPage() {
 
       {charlaId && (
         <Card className="shadow-soft">
-          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
-            <div className="space-y-2 min-w-0 flex-1">
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0">
+            <div className="min-w-0 flex-1">
               <CardTitle className="text-base flex items-center gap-2 min-w-0"><ClipboardCheck className="h-4 w-4 shrink-0" /> Confirmandos</CardTitle>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Badge className="bg-success hover:bg-success/90 text-success-foreground max-sm:flex-1 max-sm:justify-center">{presentes} presentes</Badge>
+              <Badge variant="destructive" className="max-sm:flex-1 max-sm:justify-center">{filteredConfirmandos.length - presentes} ausentes</Badge>
+              <div className="flex flex-wrap items-center gap-1 max-md:w-full max-md:px-1">
+                <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><Download className="h-4 w-4" /><span className="ml-1">CSV</span></Button>
+                <Button variant="outline" size="sm" onClick={handleExportXLSX} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><FileSpreadsheet className="h-4 w-4" /><span className="ml-1">Excel</span></Button>
+                <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><FileText className="h-4 w-4" /><span className="ml-1">PDF</span></Button>
+              </div>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:flex-row">
               <Select value={grupoFilter} onValueChange={setGrupoFilter}>
                 <SelectTrigger className="w-full sm:w-[240px]">
                   <SelectValue placeholder="Todos los grupos" />
@@ -188,20 +217,33 @@ function AsistenciaPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <Badge className="bg-success hover:bg-success/90 text-success-foreground max-sm:flex-1 max-sm:justify-center">{presentes} presentes</Badge>
-              <Badge variant="destructive" className="max-sm:flex-1 max-sm:justify-center">{filteredConfirmandos.length - presentes} ausentes</Badge>
-              <div className="flex flex-wrap items-center gap-1 max-md:w-full max-md:px-1">
-                <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><Download className="h-4 w-4" /><span className="ml-1">CSV</span></Button>
-                <Button variant="outline" size="sm" onClick={handleExportXLSX} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><FileSpreadsheet className="h-4 w-4" /><span className="ml-1">Excel</span></Button>
-                <Button variant="outline" size="sm" onClick={handleExportPDF} disabled={!exportData.length} className="px-2 sm:px-3 rounded-md max-md:flex-1"><FileText className="h-4 w-4" /><span className="ml-1">PDF</span></Button>
+              <div className="relative w-full sm:w-[280px]">
+                <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar confirmando"
+                  aria-label="Buscar confirmando por nombre"
+                  className="w-full pl-8 pr-8"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
             {paginatedConfirmandos.length === 0 ? (
-              <p className="text-center text-sm text-muted-foreground py-8">No hay confirmandos en este grupo.</p>
+              <p className="text-center text-sm text-muted-foreground py-8">
+                {search.trim() ? `No se encontraron confirmandos con "${search.trim()}".` : "No hay confirmandos en este grupo."}
+              </p>
             ) : (
               paginatedConfirmandos.map((c) => {
                 const a = asistMap.get(c.id);
@@ -222,7 +264,7 @@ function AsistenciaPage() {
             <ListPagination
               page={currentPage}
               totalPages={totalPages}
-              total={filteredConfirmandos.length}
+              total={visibleConfirmandos.length}
               itemLabel="confirmandos"
               onPageChange={setPage}
             />
