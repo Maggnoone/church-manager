@@ -25,7 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Wallet, Download } from "lucide-react";
+import { Plus, Wallet, Download, Pencil } from "lucide-react";
+import { DeleteDialog } from "@/components/DeleteDialog";
 import { TableSkeleton } from "@/components/TableSkeleton";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
@@ -65,6 +66,15 @@ interface TxView {
   concepto: string;
 }
 
+interface EditPagoForm {
+  id: string;
+  personName: string;
+  monto: string;
+  metodo: string;
+  fecha: string;
+  referencia: string;
+}
+
 export function PagosManager({ concepto }: PagosManagerProps) {
   const isRetiro = concepto === "retiro";
   const title = isRetiro ? "Pagos del Retiro" : "Pagos de la Boleta";
@@ -92,6 +102,9 @@ export function PagosManager({ concepto }: PagosManagerProps) {
   });
 
   const [modo, setModo] = useState<"confirmandos" | "esperanza">("confirmandos");
+  // Editar o eliminar un pago: solo admin/tesorero (la RLS "manage" ya lo restringe).
+  const canManagePagos = canSeePagos;
+  const [editForm, setEditForm] = useState<EditPagoForm | null>(null);
 
   const { data: confirmandos = [], isLoading: loadingConfirmandos } = useConfirmandosSimple();
   const { data: pagos = [], isLoading: loadingPagos } = usePagosPorConcepto(concepto);
@@ -291,6 +304,83 @@ export function PagosManager({ concepto }: PagosManagerProps) {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const pagosTable = isEsperanza ? "pagos_esperanza" : "pagos";
+  const invalidatePagos = () =>
+    qc.invalidateQueries({ queryKey: [isEsperanza ? "pagos-esperanza" : "pagos"] });
+
+  const updatePago = useMutation({
+    mutationFn: async (form: EditPagoForm) => {
+      const monto = Number(form.monto);
+      if (!monto || monto <= 0) throw new Error("El monto debe ser mayor que cero");
+      if (!form.fecha) throw new Error("La fecha es obligatoria");
+      const client = supabase as unknown as SupabaseClient;
+      const { data, error } = await client
+        .from(pagosTable)
+        .update({
+          monto,
+          metodo: form.metodo as PaymentMethod,
+          fecha: form.fecha,
+          referencia: form.referencia.trim() || null,
+        })
+        .eq("id", form.id)
+        .select("id");
+      if (error) throw error;
+      // Con RLS, un UPDATE sin permiso no da error: devuelve 0 filas.
+      if (!data?.length)
+        throw new Error("No se pudo actualizar: sin permiso o el pago ya no existe");
+    },
+    onSuccess: () => {
+      toast.success("Pago actualizado");
+      invalidatePagos();
+      setEditForm(null);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const deletePago = useMutation({
+    mutationFn: async (id: string) => {
+      const client = supabase as unknown as SupabaseClient;
+      const { data, error } = await client.from(pagosTable).delete().eq("id", id).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("No se pudo eliminar: sin permiso o el pago ya no existe");
+    },
+    onSuccess: () => {
+      toast.success("Pago eliminado");
+      invalidatePagos();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const openEdit = (t: TxView) =>
+    setEditForm({
+      id: t.id,
+      personName: t.personName,
+      monto: String(t.monto),
+      metodo: t.metodo,
+      fecha: t.fecha,
+      referencia: t.referencia ?? "",
+    });
+
+  const renderPagoActions = (t: TxView) =>
+    canManagePagos ? (
+      <>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Editar pago de ${t.personName}`}
+          onClick={() => openEdit(t)}
+        >
+          <Pencil className="h-4 w-4" />
+        </Button>
+        <DeleteDialog
+          title="¿Eliminar este pago?"
+          description={`Se eliminará el pago de ${formatCurrency(t.monto)} de ${t.personName} del ${formatDate(t.fecha)}. El saldo de la persona se recalculará. Esta acción no se puede deshacer.`}
+          onConfirm={() => deletePago.mutate(t.id)}
+          isPending={deletePago.isPending}
+        />
+      </>
+    ) : null;
+
   const canAccessPage = isRetiro ? canAccessPagosRetiro : canSeePagosBoleta;
   if (!canAccessPage) return <Navigate to="/app" />;
 
@@ -352,24 +442,24 @@ export function PagosManager({ concepto }: PagosManagerProps) {
               </DropdownMenuContent>
             </DropdownMenu>
             {canSeePagos && (
-            <Button
-              variant="outline"
-              className="flex-1 max-sm:flex-1"
-              onClick={() => {
-                setCostoMonto(String(activeCosto?.monto ?? ""));
-                setOpenCosto(true);
-              }}
-            >
-              <Wallet className="mr-2 h-4 w-4" />
-              Costo: {formatCurrency(activeCosto?.monto ?? 0)}
-            </Button>
+              <Button
+                variant="outline"
+                className="flex-1 max-sm:flex-1"
+                onClick={() => {
+                  setCostoMonto(String(activeCosto?.monto ?? ""));
+                  setOpenCosto(true);
+                }}
+              >
+                <Wallet className="mr-2 h-4 w-4" />
+                Costo: {formatCurrency(activeCosto?.monto ?? 0)}
+              </Button>
             )}
           </div>
           {canRegisterHere && (
-          <Button onClick={() => setOpenPago(true)} className="w-full max-sm:w-full">
-            <Plus className="mr-2 h-4 w-4" />
-            Registrar pago
-          </Button>
+            <Button onClick={() => setOpenPago(true)} className="w-full max-sm:w-full">
+              <Plus className="mr-2 h-4 w-4" />
+              Registrar pago
+            </Button>
           )}
         </div>
       </div>
@@ -542,7 +632,9 @@ export function PagosManager({ concepto }: PagosManagerProps) {
                   <TableHead>Monto</TableHead>
                   <TableHead>Método</TableHead>
                   <TableHead>Referencia</TableHead>
-                  <TableHead className="text-right">Recibo</TableHead>
+                  <TableHead className="text-right">
+                    {canManagePagos ? "Acciones" : "Recibo"}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -567,14 +659,17 @@ export function PagosManager({ concepto }: PagosManagerProps) {
                       <TableCell className="capitalize">{t.metodo}</TableCell>
                       <TableCell className="text-muted-foreground">{t.referencia ?? "—"}</TableCell>
                       <TableCell className="text-right">
-                        <ReceiptDownloadButton
-                          pagoId={t.id}
-                          monto={t.monto}
-                          fecha={t.fecha}
-                          metodo={t.metodo}
-                          concepto={t.concepto}
-                          confirmandoNombre={t.personName}
-                        />
+                        <div className="flex items-center justify-end gap-1">
+                          <ReceiptDownloadButton
+                            pagoId={t.id}
+                            monto={t.monto}
+                            fecha={t.fecha}
+                            metodo={t.metodo}
+                            concepto={t.concepto}
+                            confirmandoNombre={t.personName}
+                          />
+                          {renderPagoActions(t)}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
@@ -616,7 +711,7 @@ export function PagosManager({ concepto }: PagosManagerProps) {
                       <span className="text-muted-foreground">Referencia</span>
                       <span className="text-muted-foreground">{t.referencia ?? "—"}</span>
                     </div>
-                    <div className="flex justify-end pt-1">
+                    <div className="flex items-center justify-end gap-1 pt-1">
                       <ReceiptDownloadButton
                         pagoId={t.id}
                         monto={t.monto}
@@ -625,6 +720,7 @@ export function PagosManager({ concepto }: PagosManagerProps) {
                         concepto={t.concepto}
                         confirmandoNombre={t.personName}
                       />
+                      {renderPagoActions(t)}
                     </div>
                   </CardContent>
                 </Card>
@@ -720,6 +816,71 @@ export function PagosManager({ concepto }: PagosManagerProps) {
           </Button>
           <Button onClick={() => savePago.mutate()}>Registrar</Button>
         </div>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={editForm !== null}
+        onOpenChange={(open) => !open && setEditForm(null)}
+        title="Editar pago"
+        description={editForm ? `${personColumnLabel}: ${editForm.personName}` : undefined}
+      >
+        {editForm && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label>Monto *</Label>
+                <Input
+                  type="number"
+                  value={editForm.monto}
+                  onChange={(e) => setEditForm({ ...editForm, monto: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Fecha *</Label>
+                <Input
+                  type="date"
+                  value={editForm.fecha}
+                  onChange={(e) => setEditForm({ ...editForm, fecha: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Método</Label>
+                <Select
+                  value={editForm.metodo}
+                  onValueChange={(v) => setEditForm({ ...editForm, metodo: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="efectivo">Efectivo</SelectItem>
+                    <SelectItem value="transferencia">Transferencia</SelectItem>
+                    <SelectItem value="tarjeta">Tarjeta</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Referencia</Label>
+                <Input
+                  value={editForm.referencia}
+                  onChange={(e) => setEditForm({ ...editForm, referencia: e.target.value })}
+                />
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Para cambiar la persona, elimina este pago y regístralo de nuevo a nombre de quien
+              corresponde.
+            </p>
+            <div className="flex flex-wrap gap-2 justify-end mt-4">
+              <Button variant="outline" onClick={() => setEditForm(null)}>
+                Cancelar
+              </Button>
+              <Button onClick={() => updatePago.mutate(editForm)} disabled={updatePago.isPending}>
+                {updatePago.isPending ? "Guardando…" : "Guardar cambios"}
+              </Button>
+            </div>
+          </>
+        )}
       </ResponsiveDialog>
     </div>
   );

@@ -1276,7 +1276,7 @@ function ReportesPage() {
       </div>
 
       <Tabs defaultValue="asistencia">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl p-1.5 sm:inline-flex sm:h-10 sm:flex-wrap sm:rounded-full sm:p-1 sm:gap-0 [&>button]:min-w-0 [&>button]:w-full [&>button]:px-2 sm:[&>button]:w-auto sm:[&>button]:px-4 [&>button_svg]:shrink-0">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl p-1.5 sm:inline-flex sm:min-h-10 sm:flex-wrap sm:rounded-full sm:p-1 sm:gap-0 [&>button]:min-w-0 [&>button]:w-full [&>button]:px-2 sm:[&>button]:w-auto sm:[&>button]:px-4 [&>button_svg]:shrink-0">
           <TabsTrigger value="asistencia">
             <ClipboardList className="mr-2 h-4 w-4" />
             Asistencia
